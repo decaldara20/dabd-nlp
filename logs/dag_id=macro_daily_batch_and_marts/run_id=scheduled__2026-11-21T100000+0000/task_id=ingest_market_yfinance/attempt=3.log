@@ -1,0 +1,34 @@
+[2026-11-23T09:48:34.797+0000] {taskinstance.py:1956} INFO - Dependencies all met for dep_context=non-requeueable deps ti=<TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-21T10:00:00+00:00 [queued]>
+[2026-11-23T09:48:34.805+0000] {taskinstance.py:1956} INFO - Dependencies all met for dep_context=requeueable deps ti=<TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-21T10:00:00+00:00 [queued]>
+[2026-11-23T09:48:34.806+0000] {taskinstance.py:2170} INFO - Starting attempt 3 of 3
+[2026-11-23T09:48:34.886+0000] {taskinstance.py:2191} INFO - Executing <Task(PythonOperator): ingest_market_yfinance> on 2026-11-21 10:00:00+00:00
+[2026-11-23T09:48:34.897+0000] {standard_task_runner.py:60} INFO - Started process 434 to run task
+[2026-11-23T09:48:34.901+0000] {standard_task_runner.py:87} INFO - Running: ['airflow', 'tasks', 'run', 'macro_daily_batch_and_marts', 'ingest_market_yfinance', 'scheduled__2026-11-21T10:00:00+00:00', '--job-id', '11', '--raw', '--subdir', 'DAGS_FOLDER/macro_batch_pipeline.py', '--cfg-path', '/tmp/tmprxsaiuu3']
+[2026-11-23T09:48:34.981+0000] {standard_task_runner.py:88} INFO - Job 11: Subtask ingest_market_yfinance
+[2026-11-23T09:48:35.109+0000] {task_command.py:423} INFO - Running <TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-21T10:00:00+00:00 [running]> on host 2cb064322bcf
+[2026-11-23T09:48:35.402+0000] {taskinstance.py:2480} INFO - Exporting env vars: AIRFLOW_CTX_DAG_OWNER='Kunto Rossindu Hidayattullah' AIRFLOW_CTX_DAG_ID='macro_daily_batch_and_marts' AIRFLOW_CTX_TASK_ID='ingest_market_yfinance' AIRFLOW_CTX_EXECUTION_DATE='2026-11-21T10:00:00+00:00' AIRFLOW_CTX_TRY_NUMBER='3' AIRFLOW_CTX_DAG_RUN_ID='scheduled__2026-11-21T10:00:00+00:00'
+[2026-11-23T09:48:36.996+0000] {taskinstance.py:2698} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/home/airflow/.local/lib/python3.8/site-packages/airflow/models/taskinstance.py", line 433, in _execute_task
+    result = execute_callable(context=context, **execute_callable_kwargs)
+  File "/home/airflow/.local/lib/python3.8/site-packages/airflow/operators/python.py", line 199, in execute
+    return_value = self.execute_callable()
+  File "/home/airflow/.local/lib/python3.8/site-packages/airflow/operators/python.py", line 216, in execute_callable
+    return self.python_callable(*self.op_args, **self.op_kwargs)
+  File "/opt/airflow/dags/macro_batch_pipeline.py", line 42, in task_ingest_market_yfinance
+    import yfinance as yf
+  File "/home/airflow/.local/lib/python3.8/site-packages/yfinance/__init__.py", line 27, in <module>
+    from .tickers import Tickers
+  File "/home/airflow/.local/lib/python3.8/site-packages/yfinance/tickers.py", line 24, in <module>
+    from . import Ticker, multi
+  File "/home/airflow/.local/lib/python3.8/site-packages/yfinance/multi.py", line 29, in <module>
+    import multitasking as _multitasking
+  File "/home/airflow/.local/lib/python3.8/site-packages/multitasking/__init__.py", line 36, in <module>
+    class PoolConfig(TypedDict):
+  File "/home/airflow/.local/lib/python3.8/site-packages/multitasking/__init__.py", line 44, in PoolConfig
+    engine: Union[type[Thread], type[Process]]  # Execution engine
+TypeError: 'type' object is not subscriptable
+[2026-11-23T09:48:37.096+0000] {taskinstance.py:1138} INFO - Marking task as FAILED. dag_id=macro_daily_batch_and_marts, task_id=ingest_market_yfinance, execution_date=20261121T100000, start_date=20261123T094834, end_date=20261123T094837
+[2026-11-23T09:48:37.182+0000] {standard_task_runner.py:107} ERROR - Failed to execute job 11 for task ingest_market_yfinance ('type' object is not subscriptable; 434)
+[2026-11-23T09:48:37.201+0000] {local_task_job_runner.py:234} INFO - Task exited with return code 1
+[2026-11-23T09:48:37.293+0000] {taskinstance.py:3280} INFO - 0 downstream tasks scheduled from follow-on schedule check

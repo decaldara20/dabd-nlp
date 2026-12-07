@@ -1,0 +1,13 @@
+[2026-11-30T13:21:52.335+0000] {taskinstance.py:1956} INFO - Dependencies all met for dep_context=non-requeueable deps ti=<TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-29T10:00:00+00:00 [queued]>
+[2026-11-30T13:21:52.413+0000] {taskinstance.py:1956} INFO - Dependencies all met for dep_context=requeueable deps ti=<TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-29T10:00:00+00:00 [queued]>
+[2026-11-30T13:21:52.414+0000] {taskinstance.py:2170} INFO - Starting attempt 1 of 3
+[2026-11-30T13:21:52.434+0000] {taskinstance.py:2191} INFO - Executing <Task(PythonOperator): ingest_market_yfinance> on 2026-11-29 10:00:00+00:00
+[2026-11-30T13:21:52.445+0000] {standard_task_runner.py:60} INFO - Started process 230 to run task
+[2026-11-30T13:21:52.515+0000] {standard_task_runner.py:87} INFO - Running: ['airflow', 'tasks', 'run', 'macro_daily_batch_and_marts', 'ingest_market_yfinance', 'scheduled__2026-11-29T10:00:00+00:00', '--job-id', '33', '--raw', '--subdir', 'DAGS_FOLDER/macro_batch_pipeline.py', '--cfg-path', '/tmp/tmphlnqctl_']
+[2026-11-30T13:21:52.521+0000] {standard_task_runner.py:88} INFO - Job 33: Subtask ingest_market_yfinance
+[2026-11-30T13:21:52.811+0000] {task_command.py:423} INFO - Running <TaskInstance: macro_daily_batch_and_marts.ingest_market_yfinance scheduled__2026-11-29T10:00:00+00:00 [running]> on host 6c312887a7dc
+[2026-11-30T13:21:53.336+0000] {taskinstance.py:2480} INFO - Exporting env vars: AIRFLOW_CTX_DAG_OWNER='Kunto Rossindu Hidayattullah' AIRFLOW_CTX_DAG_ID='macro_daily_batch_and_marts' AIRFLOW_CTX_TASK_ID='ingest_market_yfinance' AIRFLOW_CTX_EXECUTION_DATE='2026-11-29T10:00:00+00:00' AIRFLOW_CTX_TRY_NUMBER='1' AIRFLOW_CTX_DAG_RUN_ID='scheduled__2026-11-29T10:00:00+00:00'
+[2026-11-30T13:21:54.453+0000] {python.py:201} INFO - Done. Returned value was: None
+[2026-11-30T13:21:54.479+0000] {taskinstance.py:1138} INFO - Marking task as SUCCESS. dag_id=macro_daily_batch_and_marts, task_id=ingest_market_yfinance, execution_date=20261129T100000, start_date=20261130T132152, end_date=20261130T132154
+[2026-11-30T13:21:54.574+0000] {local_task_job_runner.py:234} INFO - Task exited with return code 0
+[2026-11-30T13:21:54.633+0000] {taskinstance.py:3280} INFO - 0 downstream tasks scheduled from follow-on schedule check

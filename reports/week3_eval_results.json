@@ -1,0 +1,78 @@
+{
+  "evaluation_protocol": "Non-Circular Human-Annotated Holdout Gold Set (36 samples)",
+  "guideline_version": "v1.0",
+  "baselines_B0_to_B6": {
+    "B0_Majority_Class": {
+      "macro_f1": 0.1087,
+      "emotion_macro_f1": 0.1449,
+      "span_overlap_f1": 0.0,
+      "verbatim_grounding_precision": 0.0,
+      "abstain_f1": 0.0,
+      "latency_p50_ms": 0.0,
+      "latency_p95_ms": 0.0
+    },
+    "B1_TFIDF_LogReg": {
+      "macro_f1": 0.4135,
+      "emotion_macro_f1": 0.1449,
+      "span_overlap_f1": 0.0,
+      "verbatim_grounding_precision": 0.0,
+      "abstain_f1": 0.0,
+      "latency_p50_ms": 0.94,
+      "latency_p95_ms": 1.17
+    },
+    "B2_IndoBERT_ONNX_INT8": {
+      "macro_f1": 0.1,
+      "emotion_macro_f1": 0.1,
+      "span_overlap_f1": 0.0,
+      "verbatim_grounding_precision": 0.0,
+      "abstain_f1": 0.0,
+      "latency_p50_ms": 20.57,
+      "latency_p95_ms": 43.23
+    },
+    "B3_ZeroShot_Lexical": {
+      "macro_f1": 0.5202,
+      "emotion_macro_f1": 0.6937,
+      "span_overlap_f1": 0.0,
+      "verbatim_grounding_precision": 0.0,
+      "abstain_f1": 0.0,
+      "latency_p50_ms": 0.0,
+      "latency_p95_ms": 0.01
+    },
+    "B5_Hybrid_RAG_NoGuard": {
+      "macro_f1": 0.5334,
+      "emotion_macro_f1": 0.7592,
+      "span_overlap_f1": 0.8283,
+      "verbatim_grounding_precision": 1.0,
+      "abstain_f1": 0.0,
+      "latency_p50_ms": 53.61,
+      "latency_p95_ms": 88.88
+    },
+    "B6_Full_HybridRAG_Guard": {
+      "macro_f1": 0.7558,
+      "emotion_macro_f1": 0.7592,
+      "span_overlap_f1": 0.8283,
+      "verbatim_grounding_precision": 1.0,
+      "abstain_f1": 0.8889,
+      "latency_p50_ms": 50.77,
+      "latency_p95_ms": 57.08
+    }
+  },
+  "rag_ablations_A1_to_A4": {
+    "A1_Dense_Only_pgvector": {
+      "domain_recall_at_5": 1.0,
+      "avg_retrieval_ms": 22.76
+    },
+    "A2_BM25_Only_tsvector": {
+      "domain_recall_at_5": 0.9062,
+      "avg_retrieval_ms": 2.67
+    },
+    "A3_Hybrid_RRF_NoRerank": {
+      "domain_recall_at_5": 0.9688,
+      "avg_retrieval_ms": 26.43
+    },
+    "A4_Hybrid_RRF_Plus_Reranker": {
+      "domain_recall_at_5": 0.9688,
+      "avg_retrieval_ms": 37.22
+    }
+  }
+}

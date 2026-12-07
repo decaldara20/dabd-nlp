@@ -1,0 +1,416 @@
+networks:
+  net_ingestion:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.1.0/24
+  net_processing:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.2.0/24
+  net_serving:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.3.0/24
+
+volumes:
+  postgres_data:
+  minio_data:
+  kafka_data:
+  prometheus_data:
+  grafana_data:
+  metabase_data:
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.8.1
+  profiles: ["core-dabd"]
+  environment:
+    _PIP_ADDITIONAL_REQUIREMENTS: "minio pyarrow feedparser trafilatura lxml_html_clean httpx yfinance pydantic"
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${AIRFLOW_META_DB}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__SMTP__SMTP_HOST: smtp.gmail.com
+    AIRFLOW__SMTP__SMTP_STARTTLS: "True"
+    AIRFLOW__SMTP__SMTP_SSL: "False"
+    AIRFLOW__SMTP__SMTP_USER: ${SMTP_USER}
+    AIRFLOW__SMTP__SMTP_PASSWORD: ${SMTP_PASSWORD}
+    AIRFLOW__SMTP__SMTP_PORT: 587
+    AIRFLOW__SMTP__SMTP_MAIL_FROM: ${SMTP_USER}
+    DW_MACRO_DB: ${DW_MACRO_DB}
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./metadata:/opt/airflow/metadata
+    - ./logs:/opt/airflow/logs
+  networks:
+    - net_ingestion
+    - net_processing
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  # =========================================================================
+  # 1. GOLD DATA WAREHOUSE & VECTOR INDEX (POSTGRESQL 15 + PGVECTOR)
+  # =========================================================================
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: macro_postgres_dw
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_META_DB}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - net_processing
+      - net_serving
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2500M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${DW_MACRO_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================================
+  # 2. MEDALLION OBJECT STORAGE (RUSTFS S3-COMPATIBLE: BRONZE & SILVER PARQUET)
+  # =========================================================================
+  s3-store:
+    image: rustfs/rustfs:latest
+    container_name: macro_s3_lake
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      net_processing:
+        aliases:
+          - minio
+          - s3-store
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 800M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/health || wget -q --spider http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  s3-init:
+    image: python:3.11-slim
+    container_name: macro_s3_init
+    profiles: ["core-dabd"]
+    networks:
+      - net_processing
+    environment:
+      S3_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./src:/app/src:ro
+    depends_on:
+      s3-store:
+        condition: service_healthy
+    command: ["/bin/sh", "-c", "pip install --quiet minio && python /app/src/governance/init_minio.py"]
+
+  # =========================================================================
+  # 3. STREAM BROKER (APACHE KAFKA KRAFT MODE - TANPA ZOOKEEPER)
+  # =========================================================================
+# =========================================================================
+  # 3. STREAM BROKER (APACHE KAFKA KRAFT MODE - TANPA ZOOKEEPER)
+  # =========================================================================
+  kafka:
+    image: apache/kafka:3.7.0
+    hostname: kafka
+    container_name: macro_kafka_kraft
+    user: root
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_DIRS: /tmp/kafka-logs
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_HEAP_OPTS: "-Xmx768M -Xms512M"
+    volumes:
+      - kafka_data:/tmp/kafka-logs
+    networks:
+      - net_ingestion
+      - net_processing
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1500M
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:3.7.0
+    container_name: macro_kafka_init
+    profiles: ["core-dabd"]
+    networks:
+      - net_processing
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic raw_news_stream --partitions 4 --replication-factor 1;
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic silver_news_stream --partitions 4 --replication-factor 1;
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic macro_news_dlq --partitions 1 --replication-factor 1;
+      echo 'Kafka topics initialized.';
+      exit 0;
+      "
+
+  # =========================================================================
+  # 4. BATCH ORCHESTRATION (APACHE AIRFLOW)
+  # =========================================================================
+  airflow-init:
+    <<: *airflow-common
+    container_name: macro_airflow_init
+    command: version
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${AIRFLOW_META_DB}
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: macro_airflow_webserver
+    restart: unless-stopped
+    command: webserver
+    ports:
+      - "8080:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1000M
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: macro_airflow_scheduler
+    restart: unless-stopped
+    command: scheduler
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1000M
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  # =========================================================================
+  # 5. SERVING BI & OBSERVABILITY (METABASE, PROMETHEUS, GRAFANA)
+  # =========================================================================
+  metabase:
+    image: metabase/metabase:latest
+    container_name: macro_metabase_bi
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+    volumes:
+      - metabase_data:/metabase-data
+    networks:
+      - net_serving
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1500M
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: macro_prometheus
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - net_processing
+      - net_serving
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 400M
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: macro_grafana
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - net_serving
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 400M
+    depends_on:
+      - prometheus
+  
+  # =========================================================================
+  # 6. STREAMING PRODUCER & CONSUMER WORKERS (F-04, F-05, F-08, F-12)
+  # =========================================================================
+  stream-producer:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: macro_stream_producer
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    command: ["python", "-m", "src.ingestion.kafka_producer"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      S3_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      PRODUCER_POLL_SECONDS: "300"
+    volumes:
+      - ./src:/app/src
+    networks:
+      - net_ingestion
+      - net_processing
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 250M
+    depends_on:
+      kafka:
+        condition: service_healthy
+      s3-store:
+        condition: service_healthy
+
+  stream-consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: macro_stream_consumer
+    profiles: ["core-dabd"]
+    restart: unless-stopped
+    command: ["python", "-m", "src.ingestion.kafka_consumer"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      S3_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      DW_MACRO_DB: ${DW_MACRO_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./src:/app/src
+    networks:
+      - net_processing
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 900M
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      s3-store:
+        condition: service_healthy
+
+  serving-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: macro_serving_api
+    profiles: ["core-dabd", "serving"]
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      FRONTEND_ORIGIN: http://localhost:3005
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - net_processing
+      - net_serving
+    mem_limit: 1200m
+    restart: unless-stopped
